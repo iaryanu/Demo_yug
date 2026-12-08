@@ -90,3 +90,6 @@ A skill typed into a profile without a linked past project is not counted in the
 ## Team Yugantar
 
 Krishna Tiwari · Anushka Waghole · Aryan Upadhyay · Manishkumar Upadhyay
+
+## Team profiles
+The landing page team cards now reveal a short profile on hover (desktop) or tap/click (mobile and keyboard). Each profile includes the member's GitHub and LinkedIn links. All four are presented as second-year B.Tech AIML students at TCET. Aryan's profile uses details from the supplied resume; other bios are limited to the project responsibilities already shown in the prototype.
