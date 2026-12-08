@@ -1,69 +1,92 @@
-# BriefReady — Standalone Frontend Prototype
+# BriefReady — Frontend Prototype
 
-A polished, single-app prototype for **BriefReady**, Team Yugantar's project-clarity platform. Built with plain **HTML, CSS and vanilla JavaScript**.
+A presentation-ready, single-app prototype for **BriefReady**, Team Yugantar's project-clarity platform. It uses plain **HTML, CSS and vanilla JavaScript**. There is no backend, database, API, framework, build step or external service.
 
 ## Run it
 
 1. Extract the ZIP.
-2. Open `index.html` in Chrome, Edge, Firefox or another modern browser.
-3. No installation, build command, server, database, API key or internet connection is required.
+2. Open `index.html` in Chrome, Edge or Firefox.
+3. No installation, internet connection, server or API key is required.
 
-## Demo entry points
+## Sign-in and demo entry
 
-The app opens on a pre-sign-in landing page. Choose **Explore as recruiter** or **Explore as freelancer** to enter the sample workspace. You can also open **Sign in** or **Create account** and use the local-only form.
+- The app opens on the public landing page before sign-in.
+- The sign-in page has **one shared demo entry**. It starts in the recruiter workspace.
+- Use the workspace switcher in the top bar to move between recruiter and freelancer experiences. Both roles share the same local demo dataset.
+- Create-account and sign-in forms are simulated frontend flows. They do not authenticate real users.
 
-Inside the app, use the workspace switcher in the top bar to move between Recruiter and Freelancer. Both workspaces use the same browser-side demo data.
+## Seeded marketplace
 
-## Suggested team walkthrough
+The initial demo dataset includes:
 
-1. Enter as **Recruiter** and open **Create brief**.
-2. Paste a request or load the built-in sample, then run **Analyse request**.
-3. Review the original text and the **Confirmed / Unclear / Missing** evidence, edit the brief and checklist, then publish.
-4. Switch to **Freelancer** from the top bar and open **Discover**.
-5. Open the new brief, review its evidence, tailor the questions and proposal, then submit.
-6. Switch back to **Recruiter**, open **Proposals**, and accept or decline the response.
+- **15 recruiter profiles**.
+- **15 freelancer profiles**.
+- **15 posted sample projects**, one from each seeded recruiter.
+- Portfolio project evidence for every seeded freelancer. Evidence types include academic and personal work; the prototype also supports internship, client and open-source projects.
+
+The seeded sample accounts and projects are fictional presentation data. You can add more project briefs and portfolio entries while exploring the app.
+
+## 75% project-detail requirement
+
+A recruiter cannot publish a new project until at least **6 of 8 project-detail fields** are completed (75%). The fields are:
+
+1. Project goal
+2. Core deliverables
+3. Required skills / tools
+4. Deadline
+5. Budget range
+6. Content and assets
+7. Hosting / deployment
+8. Acceptance criteria
+
+The completion panel updates as fields are filled. The publish action stays disabled until the threshold is met. Details added in this panel are kept separate from quoted source evidence, so manual inputs are not misrepresented as client quotations.
+
+The 15 seeded projects are pre-published sample content and are not blocked by the creation gate.
+
+## Skill market and matching
+
+Open **Skill market** from either workspace to compare recruiter demand with freelancer supply.
+
+- **Demand %** = number of posted projects requiring a skill ÷ total posted projects.
+- **Supply %** = number of freelancer profiles with that skill evidenced by a past project ÷ total freelancer profiles.
+- Each profile is counted once per skill, even if several portfolio projects use that skill.
+
+The seeded example is set up so **Python appears in 9 of 15 projects (60% demand)** and is backed by portfolio projects from **10 of 15 freelancers (66% supply, rounded down to a whole percentage)**.
+
+Freelancers can open **Skill match** to compare their portfolio-backed skills with the required skills on each project. The match score is the percentage of a project's required skills found in that freelancer's evidence-backed skill set. It is a fit indicator, not a guarantee of selection.
+
+## Add past project evidence
+
+In the freelancer workspace, open **My profile → Add a past project**. Skills entered there become part of the freelancer's verified skill set. Projects do **not** need to have been created or posted in BriefReady. Academic assignments, personal builds, internship tasks, client projects and open-source contributions are supported. A project URL is optional.
+
+A skill typed into a profile without a linked past project is not counted in the market supply or skill-match score.
+
+## Suggested walkthrough
+
+1. Enter the one shared demo as a recruiter.
+2. Open **Skill market** and show the 15 recruiters, 15 projects and 15 freelancer profiles.
+3. Point out the Python example: 60% project demand vs 66% portfolio-backed supply.
+4. Open **Create brief**, analyse a request and complete at least six of the eight details to unlock publishing.
+5. Publish the brief and switch to the freelancer workspace.
+6. Open **Skill match** to compare the current profile's proven skills with project requirements.
+7. Open **My profile** and add an academic or personal project to demonstrate how new skill evidence changes market supply and project matching.
+8. Switch back to recruiter mode and review incoming proposals.
 
 ## What is simulated
 
-- Sign-in and account creation are front-end demo flows only. They do not create real accounts or authenticate anyone.
-- Analysis uses a small, deterministic JavaScript rules engine. It is not an AI model and does not call Gemini or any other service.
-- Briefs, comments, saved items, profiles and proposals are stored in the browser's `localStorage` so the team can click through the prototype and refresh without losing demo progress.
-- The **Reset demo data** action restores the original sample content.
+- Sign-in and account creation are local presentation flows only.
+- Brief analysis uses a deterministic JavaScript pattern analyser; it is not an AI model.
+- Market percentages and matching scores are calculated from the seeded and locally added demo data in the browser.
+- Briefs, proposals, comments, saved items, profiles and portfolio projects are stored in `localStorage` for the current browser.
+- **Reset demo data** restores the 15 recruiters, 15 freelancers and 15 sample projects.
 
 ## Files
 
-- `index.html` — app entry point and local asset references.
-- `rings.js` — the cursor-following rings background.
-- `styles.css` — complete responsive visual system and layouts.
-- `app.js` — UI rendering, offline analysis, sample data and interactions.
-
-## Scope
-
-This package intentionally contains **no React, Vite, Tailwind, external fonts, external scripts, database, API, Supabase, Gemini, server or build step**. It is a presentation prototype, not a production authentication or data-storage system.
+- `index.html` — app entry point.
+- `styles.css` — responsive visual system and the existing design theme.
+- `app.js` — app UI, sample marketplace, detail-completeness gate, market analytics, skill matching and local interactions.
+- `rings.js` — existing animated ambient rings background and cursor effects.
 
 ## Team Yugantar
 
 Krishna Tiwari · Anushka Waghole · Aryan Upadhyay · Manishkumar Upadhyay
-
-## Visual theme
-
-The prototype uses the Burgundy and Buttercream palette: deep wine #541B32, burgundy #812F48, dusty rose #B66C70, tan gold #D4B288, buttercream #E8C99B and #EEE0CB, and cream #FBF6E8. The signature gradient is `linear-gradient(120deg, #541B32, #812F48, #B66C70, #E8C99B)`. It is used on the profile cover, progress bars and headline accents, with related gradients on the background, buttons, cards, navigation and the welcome banner. Status colours keep their meaning: sage for confirmed, gold for unclear and coral for missing. The palette variables and gradient layer are at the end of `styles.css`.
-
-The background is an interactive field of rings, drawn in `rings.js`.
-
-Cursor rings (on a thin transparent layer above the page, so they never block clicks):
-
-- Six detailed rings follow the cursor with a springy lag: a core ring, a jelly ring that wobbles when you move fast, a rotating dial with tick marks, spinning HUD arcs, a dotted ring and a wide wobbly halo.
-- Satellites orbit the rings, some with comet tails, and speed up when you move.
-- A sparkle trail follows the cursor, and the rings sprinkle sparkles when the cursor rests.
-- Click or tap: three ripples and a burst of sparkles.
-- Press and hold: the rings tighten, shake and pull in sparkles while they charge, up to about 1.4 seconds. Release for a shockwave with a glow flash. The longer the hold, the bigger the boom.
-
-Background rings (behind the page):
-
-- Ring clusters drift, breathe and lean toward the cursor. Little moons orbit them, and some clusters are drawn as dials.
-- Ripples have a thin echo ring, and an occasional shooting star crosses the sky.
-
-It uses Pointer Events, so it works with mouse, trackpad, pen and touch on Windows, macOS, Linux and mobile browsers, with a mouse and touch fallback for older browsers. Motion is time-based, so it looks the same on 60, 120 and 144 Hz screens, and it pauses when the tab is hidden. On slower PCs it switches off the fanciest effects (wobble, moons, comets, idle sparkles) if frames get slow, and brings them back when things recover. Reduced-motion mode keeps calm rings and turns off ripples, particles and comets.
-
-To tune it, open `rings.js`: the palette is at the top (`ROSE`, `WINE`, `GOLD`, `CREAM`, `PLUM`), `buildFollowers` sets the cursor rings and satellites, `buildGroups` sets the background clusters, and `MAX_PARTICLES` caps the sparkle count.
