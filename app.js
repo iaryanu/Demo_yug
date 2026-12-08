@@ -1,7 +1,7 @@
 /* BriefReady — vanilla HTML/CSS/JS prototype. No network calls, API clients or backend. */
 'use strict';
 
-const STORE_KEY = 'briefready-standalone-demo-v1';
+const STORE_KEY = 'briefready-standalone-demo-v2';
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const esc = (value = '') => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -223,8 +223,8 @@ document.addEventListener('click',event=>{
   case'toggle-mobile-nav':appState.mobileNav=!appState.mobileNav;render();break;
   case'switch-workspace':switchWorkspace();break;
   case'navigate':navigate(target.dataset.page);break;
-  case'load-sample-request':appState.createText=sampleRequest;appState.analysis=null;appState.briefText='';appState.questions=[];appState.checklist=[];render();toast('Sample client request loaded.');break;
-  case'analyse-request':{const textarea=$('#request-input');appState.createText=textarea?.value||appState.createText;if(appState.createText.trim().length<20){toast('Paste a little more of the client request first.','error');return;}appState.analysis=analyseRequest(appState.createText);appState.briefText=makeBrief(appState.createText,appState.analysis);appState.questions=appState.analysis.questions.map(q=>q.text);appState.checklist=appState.analysis.items.filter(i=>i.label==='Confirmed'&&['feature','tech'].includes(i.category)).map(i=>({text:i.point,done:true}));render();toast('Analysis ready. Review the evidence before publishing.');break;}
+  case'load-sample-request':appState.createText=sampleRequest;appState.analysis=null;appState.detailFields=null;appState.briefText='';appState.questions=[];appState.checklist=[];render();toast('Sample client request loaded.');break;
+  case'analyse-request':{const textarea=$('#request-input');appState.createText=textarea?.value||appState.createText;if(appState.createText.trim().length<20){toast('Paste a little more of the client request first.','error');return;}appState.analysis=analyseRequest(appState.createText);appState.detailFields=null;appState.briefText=makeBrief(appState.createText,appState.analysis);appState.questions=appState.analysis.questions.map(q=>q.text);appState.checklist=appState.analysis.items.filter(i=>i.label==='Confirmed'&&['feature','tech'].includes(i.category)).map(i=>({text:i.point,done:true}));render();toast('Analysis ready. Review the evidence before publishing.');break;}
   case'publish-brief':{const editor=$('#brief-editor');if(editor)appState.briefText=editor.value;$$('[data-question-index]').forEach(el=>appState.questions[Number(el.dataset.questionIndex)]=el.value);$$('[data-check-index]').forEach(el=>{const i=Number(el.dataset.checkIndex);if(appState.checklist[i])appState.checklist[i].done=el.checked;});publishBrief();break;}
   case'open-brief':appState.detailId=id;appState.page='detail';render();break;
   case'toggle-save':toggleSave(id);break;
@@ -262,7 +262,7 @@ document.addEventListener('submit',event=>{
  const form=event.target;
  if(form.id==='auth-form'){
   event.preventDefault();const fd=new FormData(form);const email=String(fd.get('email')||'').trim();const password=String(fd.get('password')||'');if(!email||!password){toast('Enter your email and password.','error');return;}
-  if(appState.authMode==='signup'){const name=String(fd.get('name')||'').trim();if(!name||password.length<6){toast('Add your name and a password of at least six characters.','error');return;}data.profile.name=name;saveData();signIn(appState.selectedRole,name,email,true);}else{const name=email.split('@')[0].replace(/[._-]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());signIn(appState.selectedRole,name||'Demo User',email,true);}return;
+  if(appState.authMode==='signup'){const name=String(fd.get('name')||'').trim();if(!name||password.length<6){toast('Add your name and a password of at least six characters.','error');return;}if(appState.selectedRole==='freelancer'){data.profile={id:`fr-custom-${slug(email)}`,name,bio:'',skills:[],projects:[]};syncFreelancerRoster();}saveData();signIn(appState.selectedRole,name,email,true);}else{const name=email.split('@')[0].replace(/[._-]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());signIn(appState.selectedRole,name||'Demo User',email,true);}return;
  }
  if(form.id==='proposal-form'){
   event.preventDefault();const fd=new FormData(form);const message=String(fd.get('message')||'').trim();const questions=String(fd.get('questions')||'').split('\n').map(x=>x.trim()).filter(Boolean);if(message.length<20){toast('Add a little more detail to your proposal.','error');return;}const b=getBrief(appState.detailId);if(!b)return;const exists=data.proposals.some(p=>p.briefId===b.id&&p.freelancerName===currentName());if(exists){toast('You have already submitted a proposal for this brief.','error');return;}data.proposals.unshift({id:`pr-${Date.now()}`,briefId:b.id,freelancerName:currentName(),freelancerSkills:data.profile.skills||[],message,questions,status:'pending',createdAt:Date.now(),sample:false});saveData();render();toast('Proposal sent to the recruiter.');return;
@@ -274,6 +274,253 @@ document.addEventListener('submit',event=>{
   event.preventDefault();const fd=new FormData(form);data.profile={...data.profile,name:String(fd.get('name')||'').trim(),bio:String(fd.get('bio')||'').trim(),skills:String(fd.get('skills')||'').split(',').map(x=>x.trim()).filter(Boolean)};if(appState.user?.custom){appState.user.name=data.profile.name;}saveData();render();toast('Profile saved in this browser.');return;
  }
 });
+
+/* -------------------------------------------------------------------------
+   MARKET DATA + EVIDENCE-BACKED SKILLS + 75% PUBLISH GATE
+   Local-only seed data. No database, APIs or external services.
+------------------------------------------------------------------------- */
+const REQUIRED_BRIEF_FIELDS = [
+  {key:'projectGoal',label:'Project goal',hint:'What outcome should this project achieve?',kind:'textarea'},
+  {key:'deliverables',label:'Core deliverables',hint:'List the pages, features or outputs.',kind:'textarea'},
+  {key:'requiredSkills',label:'Required skills / tools',hint:'Example: Python, FastAPI, PostgreSQL',kind:'input'},
+  {key:'deadline',label:'Deadline',hint:'Exact date or agreed time window',kind:'input'},
+  {key:'budget',label:'Budget range',hint:'Fixed amount or expected range',kind:'input'},
+  {key:'assets',label:'Content and assets',hint:'Who supplies text, images, data and brand assets?',kind:'input'},
+  {key:'hosting',label:'Hosting / deployment',hint:'Hosting, domain, deployment or state N/A.',kind:'input'},
+  {key:'acceptance',label:'Acceptance criteria',hint:'How will the client decide the work is complete?',kind:'textarea'}
+];
+const PUBLISH_COMPLETENESS_MIN = 75;
+const SKILL_CATALOG = ['Python','React','JavaScript','Node.js','FastAPI','Django','PostgreSQL','SQL','Figma','UI/UX Design','Machine Learning','Pandas','TypeScript','AWS','Docker','Java','Spring Boot','Tailwind CSS','TensorFlow','Webflow','Flutter','WordPress','Shopify','MongoDB','Scikit-learn','Excel','Data Visualization','Prototyping','HTML/CSS','Next.js','Express'];
+const MARKET_RECRUITERS = [
+  'Meera Shah','Olivia Chen','Aarav Mehta','Nina Kapoor','Rohan Iyer','Maya Fernandes','Kabir Khan','Sana Qureshi','Dev Malhotra','Priya Nair','Ethan Brooks','Aisha Rao','Rahul Desai','Tara Joshi','Vikram Shah'
+];
+const MARKET_FREELANCER_SEEDS = [
+  ['Sam Patel',['Python','React','JavaScript','Figma','Pandas','SQL']],
+  ['Riya Desai',['Python','React','Node.js','PostgreSQL','TypeScript']],
+  ['Devika Menon',['Python','Machine Learning','Pandas','Scikit-learn']],
+  ['Kabir Sethi',['Python','Django','PostgreSQL','AWS']],
+  ['Nisha Rao',['React','JavaScript','Tailwind CSS','Figma']],
+  ['Arjun Bose',['Python','FastAPI','SQL','Docker']],
+  ['Sara Khan',['UI/UX Design','Figma','Prototyping','Webflow']],
+  ['Ishaan Gupta',['Python','Machine Learning','TensorFlow','SQL']],
+  ['Mira Shah',['React','Node.js','MongoDB','TypeScript']],
+  ['Aditya Nair',['Python','Pandas','Excel','Data Visualization']],
+  ['Tara Kapoor',['Java','Spring Boot','Python','PostgreSQL']],
+  ['Zoya Mehta',['Figma','UI/UX Design','Webflow','Prototyping']],
+  ['Rohan Das',['JavaScript','Node.js','React','AWS']],
+  ['Ananya Pillai',['Python','Django','React','PostgreSQL']],
+  ['Vikram Rao',['AWS','Docker','Node.js','Python']]
+];
+const MARKET_PROJECT_SEEDS = [
+  {title:'Inventory & sales analytics dashboard',owner:0,tags:['Python','React','PostgreSQL','Figma'],text:'Build an inventory and sales analytics dashboard using Python, React and PostgreSQL. Include role-based login, charts, filters and an exportable report. Delivery in 4 weeks. Budget ₹45,000. Client will provide sample sales data and brand assets. Deploy to the existing cloud account. Complete when the dashboard calculations match the supplied test data.'},
+  {title:'AI resume screening prototype',owner:1,tags:['Python','FastAPI','Machine Learning','SQL'],text:'Create a Python resume screening prototype with a FastAPI backend and a machine learning ranking model. Include candidate upload, skill extraction and recruiter review. Deadline 30 January. Budget ₹60,000. We will provide anonymised sample resumes. Hosting will be arranged by our team. Acceptance requires a documented evaluation set and explainable ranking output.'},
+  {title:'Creator portfolio and content manager',owner:2,tags:['React','Node.js','JavaScript','Figma'],text:'Develop a React portfolio and content manager with a Node.js API and JavaScript frontend. Deliver a home page, gallery, creator profile and admin editor. Timeline is 3 weeks. Budget ₹38,000. We will provide photographs and copy. Domain is already available. Done when the owner can update portfolio items without code.'},
+  {title:'Clinic appointment platform',owner:3,tags:['Python','Django','PostgreSQL','AWS'],text:'Build a clinic appointment platform with Python, Django and PostgreSQL. Include patient registration, appointment booking and a staff calendar. Need 5 screens by 15 February. Budget ₹75,000. Clinic supplies logo, service list and copy. Deploy to AWS. Acceptance requires patients to book, cancel and receive a booking confirmation.'},
+  {title:'Brand storefront redesign',owner:4,tags:['Figma','UI/UX Design','Webflow','JavaScript'],text:'Redesign our brand storefront in Figma and Webflow with a responsive JavaScript interaction layer. Deliver a home page, category page, product page and contact page. Deadline in 3 weeks. Budget ₹32,000. We provide product photography and brand guidelines. Hosting is on our current Webflow plan. Acceptance is based on mobile review and approved Figma screens.'},
+  {title:'Retail demand forecasting report',owner:5,tags:['Python','Pandas','Machine Learning','SQL'],text:'Create a retail demand forecasting report using Python, Pandas, SQL and machine learning. Deliver data cleaning, a baseline forecast, evaluation metrics and a short dashboard. Timeline 4 weeks. Budget ₹55,000. We will share six months of anonymised sales data. Run it in our cloud workspace. Complete when the forecast report includes documented error metrics.'},
+  {title:'Team collaboration dashboard',owner:6,tags:['Python','React','Node.js','PostgreSQL'],text:'Create a team collaboration dashboard with Python services, React UI, Node.js notifications and PostgreSQL storage. Include login, project boards, activity feed and team roles. Deadline 20 February. Budget ₹85,000. Our team supplies logos and workflow notes. Hosting will use our VPS. Sign-off requires role permissions and board updates to pass the test checklist.'},
+  {title:'API modernisation and deployment',owner:7,tags:['Python','FastAPI','Docker','AWS'],text:'Modernise two internal APIs in Python with FastAPI, Docker and AWS deployment. Deliver endpoint documentation, health checks, container files and a migration note. Finish in 2 weeks. Budget ₹40,000. We provide repository access and API examples. Use our AWS account. Acceptance requires all agreed endpoints to pass the supplied integration test cases.'},
+  {title:'Learning management frontend',owner:8,tags:['JavaScript','React','Tailwind CSS','Figma'],text:'Build a learning management frontend using JavaScript, React and Tailwind CSS from the supplied Figma designs. Deliver course listing, lesson view, quiz screen and learner progress. Deadline 1 March. Budget ₹50,000. We provide illustrations, course copy and design files. Hosting is handled internally. Done when the four flows work at desktop and mobile widths.'},
+  {title:'Computer vision quality checker',owner:9,tags:['Python','Machine Learning','TensorFlow','SQL'],text:'Prototype a computer vision quality checker using Python and TensorFlow. Store inspection outcomes in SQL and show a review table. Deliver image upload, model inference, result history and a short evaluation report. Deadline 28 February. Budget ₹90,000. We provide labelled sample images and acceptance labels. Deploy to the team test server. Success means reporting precision and recall on the held-out set.'},
+  {title:'Cloud monitoring portal',owner:10,tags:['Node.js','AWS','Docker','PostgreSQL'],text:'Build a cloud monitoring portal using Node.js, AWS, Docker and PostgreSQL. Deliver service status, alert history, user roles and exportable logs. Timeline 5 weeks. Budget ₹95,000. We will supply AWS sandbox access and alert rules. The application must deploy through Docker. Acceptance requires alert history and role access to work in the sandbox.'},
+  {title:'Wellness app UX prototype',owner:11,tags:['Figma','UI/UX Design','React','Prototyping'],text:'Design a wellness app UX prototype in Figma with a clickable prototype and a small React proof of concept. Deliver onboarding, daily check-in, progress and reminder screens. Deadline 12 February. Budget ₹42,000. We supply brand colours and wellbeing content. No production hosting is required. Acceptance is a reviewed prototype covering all four journeys.'},
+  {title:'Research data explorer',owner:12,tags:['Python','Django','Pandas','PostgreSQL'],text:'Create a research data explorer with Python, Django, Pandas and PostgreSQL. Deliver dataset import, filters, summary charts and downloadable CSV. Complete within 4 weeks. Budget ₹58,000. We provide research datasets and field definitions. Deploy to our university server. Done when the filters and summary values match the reference workbook.'},
+  {title:'Marketplace admin console',owner:13,tags:['Python','React','Node.js','TypeScript','AWS'],text:'Build a marketplace admin console using Python services, React, Node.js and TypeScript, deployed on AWS. Deliver seller review, listing moderation, user search and an audit log. Deadline 10 March. Budget ₹1,10,000. We provide sample marketplace records and brand assets. Acceptance requires all four admin flows and role permissions to pass review.'},
+  {title:'Event website and booking flow',owner:14,tags:['JavaScript','Webflow','UI/UX Design','Figma'],text:'Create an event website and booking flow using Webflow, JavaScript and Figma. Deliver event listing, detail page, registration form and confirmation page. Timeline 3 weeks. Budget ₹36,000. We supply event copy, speaker images and logo. Hosting is through our Webflow workspace. Complete when a user can register and receive a confirmation screen.'}
+];
+function cloneObject(value){return JSON.parse(JSON.stringify(value));}
+function portfolioForFreelancer(name,skills,index){
+  const split=Math.max(2,Math.ceil(skills.length/2));
+  const projectTitles=[['Campus data explorer','Student club event portal'],['Research assistant dashboard','Freelance storefront build'],['Academic ML classifier','Retail sales analysis'],['Department resource portal','Cloud database coursework'],['Student community website','Design system practicum'],['Academic API service','Containerised lab tracker'],['Wellness journey prototype','UX research case study'],['Image classifier study','TensorFlow metrics dashboard'],['Marketplace UI build','Inventory API project'],['Academic performance analysis','CSV reporting toolkit'],['Library management system','Service booking backend'],['Non-profit website redesign','Mobile app prototype'],['Event registration site','Cloud deployment exercise'],['Research paper dashboard','Coursework management portal'],['Cloud lab automation','Node service monitor']][index%15];
+  const first=skills.slice(0,split),second=skills.slice(split);
+  return [
+    {id:`port-${index+1}-a`,title:projectTitles[0],type:index%3===0?'Academic project':'Personal project',description:`A past ${index%3===0?'academic':'independent'} project by ${name}. The work included planning, implementation and a short outcome review.`,skills:first,createdAt:Date.now()-((index+2)*86400000)},
+    {id:`port-${index+1}-b`,title:projectTitles[1],type:index%2===0?'Personal project':'Academic project',description:`A separate portfolio example showing how ${name} applied the listed skills in practice.`,skills:second.length?second:first.slice(0,2),createdAt:Date.now()-((index+5)*86400000)}
+  ];
+}
+function getVerifiedSkills(profile){
+  const projects=profile?.projects||[];
+  return [...new Set(projects.flatMap(p=>Array.isArray(p.skills)?p.skills:[]).map(s=>String(s).trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+}
+function syncFreelancerRoster(){
+  if(!data.profile)return;
+  data.profile.skills=getVerifiedSkills(data.profile);
+  data.freelancers=data.freelancers||[];
+  const item={...cloneObject(data.profile),verifiedSkills:getVerifiedSkills(data.profile)};
+  const index=data.freelancers.findIndex(f=>f.id===item.id);
+  if(index>=0)data.freelancers[index]=item;else data.freelancers.push(item);
+}
+function initialiseMarketSeed(){
+  if(data.marketSeedVersion===2)return;
+  data.recruiters=MARKET_RECRUITERS.map((name,i)=>({id:`rec-${String(i+1).padStart(3,'0')}`,name,company:['Northstar Studio','Olive Works','Mehta Labs','Carewell Clinic','Fable Commerce','Fern Analytics','Kabir Systems','Sana Digital','Malhotra Learning','Nair Research','Brooks Cloud','Aisha Health','Desai Insights','Tara Marketplace','Vikram Events'][i],joinedAt:Date.now()-((i+4)*86400000)}));
+  data.freelancers=MARKET_FREELANCER_SEEDS.map(([name,skills],i)=>({id:`fr-${String(i+1).padStart(3,'0')}`,name,bio:`${name} is an independent builder with academic and personal project experience.`,projects:portfolioForFreelancer(name,skills,i),joinedAt:Date.now()-((i+2)*86400000)})).map(f=>({...f,skills:getVerifiedSkills(f)}));
+  data.profile=cloneObject(data.freelancers[0]);
+  data.briefs=MARKET_PROJECT_SEEDS.map((seed,i)=>{
+    const recruiter=data.recruiters[seed.owner];
+    const result=analyseRequest(seed.text);
+    const detailFields={
+      projectGoal:`Deliver ${seed.title.toLowerCase()} for the recruiter's team.`,
+      deliverables:`${seed.tags.slice(0,3).join(', ')} implementation and agreed handover.`,
+      requiredSkills:seed.tags.join(', '),
+      deadline:(seed.text.match(/(?:deadline|finish|complete|delivery|timeline)[^.]{0,40}/i)||['Agreed project timeline'])[0],
+      budget:(seed.text.match(/Budget\s+[^.]+/i)||['To be agreed'])[0],
+      assets:(seed.text.match(/(?:We|Our|Client) (?:will )?(?:provide|suppl(?:y|ies)|share)[^.]+/i)||['Assets to be agreed with client'])[0],
+      hosting:(seed.text.match(/(?:Deploy|Hosting|host|cloud)[^.]+/i)||['Hosting / deployment to be agreed'])[0],
+      acceptance:(seed.text.match(/(?:Acceptance|Complete when|Done when|Success means|Sign-off requires|Sign-off is)[^.]+/i)||['Acceptance checklist agreed before work begins'])[0]
+    };
+    return {...makeSeedBrief(`br-${101+i}`,recruiter.name,seed.text,Date.now()-((i+1)*3600e3),{title:seed.title,tags:seed.tags}),owner:'recruiter',ownerId:recruiter.id,requiredSkills:seed.tags,detailFields,completeness:100,budget:detailFields.budget};
+  });
+  data.proposals=[{id:'pr-sample-1',briefId:'br-101',freelancerName:'Riya Desai',freelancerSkills:getVerifiedSkills(data.freelancers[1]),message:'I have built analytics dashboards and data-backed product interfaces. My academic and personal projects include Python, React and PostgreSQL work, which map closely to this brief. I would confirm the exact data schema and the expected export format before estimating the final milestones.',questions:['Which sales metrics should appear on the first dashboard view?','Do you have a preferred chart or export format?'],status:'pending',createdAt:Date.now()-55*60000,sample:true}];
+  data.comments=[{id:'cm-sample-1',briefId:'br-101',userName:'Riya Desai',body:'I can share a small dashboard example from my portfolio. Will the first release need separate admin and analyst roles?',createdAt:Date.now()-38*60000}];
+  data.saved=[];data.likes=[];data.marketSeedVersion=2;saveData();
+}
+initialiseMarketSeed();
+appState.detailFields=appState.detailFields||null;
+
+function getFreelancerRoster(){
+  syncFreelancerRoster();
+  return data.freelancers||[];
+}
+function canonicalSkills(raw){
+  const values=String(raw||'').split(/[,\n;]/).map(s=>s.trim()).filter(Boolean);
+  return [...new Set(values.map(value=>SKILL_CATALOG.find(skill=>skill.toLowerCase()===value.toLowerCase())||value))];
+}
+function getSkillTags(brief){return canonicalSkills((brief.requiredSkills||[]).length?(brief.requiredSkills||[]).join(', '):(brief.tags||[]).join(', '));}
+function buildMarketSkillStats(){
+  const projects=(data.briefs||[]);
+  const talent=getFreelancerRoster();
+  const skillSet=new Set([...SKILL_CATALOG,...projects.flatMap(getSkillTags),...talent.flatMap(getVerifiedSkills)]);
+  return [...skillSet].map(skill=>{
+    const demandCount=projects.filter(b=>getSkillTags(b).some(s=>s.toLowerCase()===skill.toLowerCase())).length;
+    const talentCount=talent.filter(f=>getVerifiedSkills(f).some(s=>s.toLowerCase()===skill.toLowerCase())).length;
+    return {skill,demandCount,projectTotal:projects.length,demandPct:projects.length?Math.round(demandCount/projects.length*100):0,talentCount,talentTotal:talent.length,supplyPct:talent.length?Math.floor(talentCount/talent.length*100):0,gapPct:projects.length&&talent.length?Math.round(demandCount/projects.length*100)-Math.floor(talentCount/talent.length*100):0};
+  }).filter(x=>x.demandCount||x.talentCount).sort((a,b)=>b.demandCount-a.demandCount||b.gapPct-a.gapPct||a.skill.localeCompare(b.skill));
+}
+function getPortfolioEvidence(profile,skill){return (profile?.projects||[]).filter(p=>(p.skills||[]).some(s=>s.toLowerCase()===skill.toLowerCase()));}
+function renderSkillMarketPage(){
+  const stats=buildMarketSkillStats();const recruiters=data.recruiters||[];const projects=(data.briefs||[]);const freelancers=getFreelancerRoster();
+  const python=stats.find(s=>s.skill.toLowerCase()==='python');
+  return `${heading('MARKET INTELLIGENCE · SKILL DEMAND & SUPPLY','See what the market is asking for.','Compare skills requested across recruiter projects with skills demonstrated in freelancer portfolios. Percentages use actual demo dataset denominators, not estimates.')}
+  <div class="market-stat-grid"><article class="metric-card"><div class="metric-top"><span>Recruiters</span><span class="metric-icon">${icon('briefcase',16)}</span></div><div class="metric-value">${recruiters.length}</div><div class="metric-foot">Sample recruiter accounts</div></article><article class="metric-card"><div class="metric-top"><span>Posted projects</span><span class="metric-icon">${icon('file',16)}</span></div><div class="metric-value">${projects.length}</div><div class="metric-foot">Project skill demand base</div></article><article class="metric-card"><div class="metric-top"><span>Freelancers</span><span class="metric-icon">${icon('users',16)}</span></div><div class="metric-value">${freelancers.length}</div><div class="metric-foot">Portfolio-backed talent pool</div></article><article class="metric-card"><div class="metric-top"><span>Tracked skills</span><span class="metric-icon">${icon('spark',16)}</span></div><div class="metric-value">${stats.length}</div><div class="metric-foot">Skills with demand or supply</div></article></div>
+  ${python?`<div class="market-example panel panel-pad"><div><span class="eyebrow">HOW TO READ THE DATA · PYTHON EXAMPLE</span><h3>Python is requested in ${python.demandCount} of ${python.projectTotal} projects (${python.demandPct}%) and appears in ${python.talentCount} of ${python.talentTotal} freelancer portfolios (${python.supplyPct}%).</h3><p>Demand = projects mentioning the skill ÷ all active projects. Supply = freelancers with at least one past project proving the skill ÷ all freelancer profiles.</p></div><div class="market-example-rings"><div><b>${python.demandPct}%</b><span>Demand</span></div><div><b>${python.supplyPct}%</b><span>Supply</span></div></div></div>`:''}
+  <section class="panel panel-pad market-table-panel"><div class="panel-head"><div><span class="eyebrow">SKILL MARKET MAP</span><h2>Recruiter demand vs freelancer supply</h2><p>Demand is counted per project. Supply is counted per freelancer, once per skill.</p></div><span class="pill pill-neutral">${stats.length} skills tracked</span></div><div class="market-table-head"><span>Skill</span><span>Recruiter demand</span><span>Talent supply</span><span>Market gap</span></div>${stats.map(row=>`<div class="market-skill-row"><div class="market-skill-name"><b>${esc(row.skill)}</b><small>${row.demandCount}/${row.projectTotal} projects · ${row.talentCount}/${row.talentTotal} freelancers</small></div><div class="market-bar-cell"><div class="market-value-line"><b>${row.demandPct}%</b><span>${row.demandCount} projects</span></div><div class="market-track"><i style="width:${row.demandPct}%"></i></div></div><div class="market-bar-cell"><div class="market-value-line"><b>${row.supplyPct}%</b><span>${row.talentCount} people</span></div><div class="market-track supply"><i style="width:${row.supplyPct}%"></i></div></div><div><span class="market-gap ${row.gapPct>0?'gap-high':row.gapPct<0?'gap-low':''}">${row.gapPct>0?'+':''}${row.gapPct} pts</span></div></div>`).join('')}</section>
+  <section class="panel panel-pad recruiter-roster-panel"><div class="panel-head"><div><span class="eyebrow">RECRUITER DIRECTORY</span><h2>15 recruiters · 15 posted projects</h2><p>Each seeded recruiter has one active sample project. Additional projects posted in the demo join the same market dataset.</p></div></div><div class="recruiter-roster-grid">${recruiters.map(r=>{const count=projects.filter(b=>b.ownerId===r.id).length;return `<div class="recruiter-roster-item">${avatar(r.name,'sm')}<div><b>${esc(r.name)}</b><span>${esc(r.company||'Independent team')} · ${count} project${count===1?'':'s'}</span></div></div>`;}).join('')}</div></section>
+  <section class="panel panel-pad recruiter-roster-panel"><div class="panel-head"><div><span class="eyebrow">FREELANCER DIRECTORY</span><h2>${freelancers.length} portfolio-backed freelancers</h2><p>Each profile has past project evidence. The same verified skills power the supply percentages above.</p></div></div><div class="talent-roster-grid">${freelancers.map(f=>`<article class="talent-roster-item"> <div class="talent-roster-head">${avatar(f.name,'sm')}<div><b>${esc(f.name)}</b><span>${(f.projects||[]).length} past projects · ${getVerifiedSkills(f).length} evidenced skills</span></div></div><div class="skill-chips">${getVerifiedSkills(f).slice(0,5).map(s=>`<span class="skill-tag">${esc(s)}</span>`).join('')}</div></article>`).join('')}</div></section>
+  <p class="market-footnote">Prototype dataset: 15 seeded recruiters, 15 seeded freelancer accounts and 15 posted projects. Freelancer skills only enter supply when supported by at least one academic, personal, internship or client project in that freelancer’s portfolio.</p>`;
+}
+function renderSkillMatchPage(){
+  const profile=data.profile||{};const skills=getVerifiedSkills(profile);const projects=(data.briefs||[]).filter(b=>b.status!=='completed').map(b=>{const required=getSkillTags(b);const matched=required.filter(s=>skills.some(x=>x.toLowerCase()===s.toLowerCase()));const missing=required.filter(s=>!matched.includes(s));const score=required.length?Math.round(matched.length/required.length*100):0;return {brief:b,required,matched,missing,score};}).sort((a,b)=>b.score-a.score||b.brief.createdAt-a.brief.createdAt);
+  return `${heading('FREELANCER TOOLS · SKILL MATCH','Find projects that fit your proven skills.','Your match is calculated only from skills backed by past projects in your portfolio — academic, personal, internship and client work all count.',`<button class="btn btn-secondary btn-sm" data-action="navigate" data-page="profile">${icon('plus',14)} Add project evidence</button>`)}
+  <div class="match-summary panel panel-pad"><div><span class="eyebrow">YOUR VERIFIED SKILLS</span><h2>${skills.length} skills backed by ${profile.projects?.length||0} past projects</h2><p>Skills you list without a supporting project are not counted in the match or market supply.</p><div class="skill-chips">${skills.map(s=>`<span class="skill-tag">${esc(s)}</span>`).join('')||'<span class="muted small">Add past project evidence to calculate matches.</span>'}</div></div><div class="match-stat"><b>${projects.length}</b><span>Projects compared</span></div></div>
+  <div class="match-list">${projects.map(({brief,required,matched,missing,score})=>`<article class="panel match-card"><div class="match-card-main"><div class="match-card-owner">${avatar(brief.ownerName,'sm')}<span>${esc(brief.ownerName)} · ${esc(brief.title)}</span></div><p>${esc(brief.summary||'Review the full brief to understand the scope.')}</p><div class="match-chip-row"><span class="match-chip-label">Matched</span>${matched.map(s=>`<span class="skill-tag skill-match">${esc(s)}</span>`).join('')||'<span class="muted small">No direct skill match yet</span>'}</div><div class="match-chip-row"><span class="match-chip-label">To develop</span>${missing.map(s=>`<span class="skill-tag skill-gap">${esc(s)}</span>`).join('')||'<span class="muted small">No missing skills in this brief</span>'}</div></div><div class="match-score-box"><b>${score}%</b><span>${matched.length} / ${required.length} skills</span><div class="market-track"><i style="width:${score}%"></i></div><button class="btn btn-primary btn-sm" data-action="open-brief" data-id="${esc(brief.id)}">Review project ${icon('arrow',12)}</button></div></article>`).join('')}</div>
+  <p class="market-footnote">Match score = required skills found in your portfolio ÷ total skills requested by the project. It is a guide to fit, not a guarantee of selection.</p>`;
+}
+function renderPortfolioProject(project){const link=/^https?:\/\//i.test(project.link||'')?`<a class="portfolio-project-link" href="${esc(project.link)}" target="_blank" rel="noopener noreferrer">Open project evidence ${icon('arrow',11)}</a>`:'';return `<article class="portfolio-project"><div class="portfolio-project-top"><div><b>${esc(project.title)}</b><span>${esc(project.type||'Past project')}</span></div><button class="icon-btn" data-action="remove-portfolio-project" data-id="${esc(project.id)}" title="Remove project">${icon('close',14)}</button></div><p>${esc(project.description||'')}</p><div class="skill-chips">${(project.skills||[]).map(s=>`<span class="skill-tag">${esc(s)}</span>`).join('')}</div>${link}</article>`;}
+function renderProfilePage(){
+  const profile=data.profile||{};const projects=profile.projects||[];const skills=getVerifiedSkills(profile);
+  return `${heading('PROFILE · PORTFOLIO-BACKED SKILLS','Show the work behind your skills.','Add projects you completed anywhere — college assignments, academic work, personal builds, internships or client projects. Skills are counted only when linked to a project.')}
+  <div class="profile-layout"><section class="panel" style="overflow:hidden"><div class="profile-cover"><div class="profile-avatar-wrap">${avatar(currentName(),'lg')}</div></div><form id="profile-form" class="profile-form"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><div><span class="eyebrow">FREELANCER PROFILE</span><h2 style="font:500 23px var(--serif);margin:3px 0">Your introduction</h2></div><span class="pill pill-green">Demo profile</span></div><div class="field"><label for="profile-name">Display name</label><input id="profile-name" name="name" value="${esc(profile.name||currentName())}" required></div><div class="field"><label for="profile-bio">Short bio</label><textarea id="profile-bio" name="bio" rows="3">${esc(profile.bio||'')}</textarea></div><input type="hidden" name="skills" value="${esc(skills.join(', '))}"><div style="display:flex;justify-content:flex-end"><button class="btn btn-primary" type="submit">Save profile ${icon('check',14)}</button></div></form>
+  <div class="portfolio-section"><div class="portfolio-section-heading"><div><span class="eyebrow">YOUR PAST WORK</span><h3>Project evidence</h3><p>These projects can come from anywhere — they do not need to have been posted on BriefReady.</p></div><span class="pill pill-neutral">${projects.length} projects</span></div>${projects.length?`<div class="portfolio-project-list">${projects.map(renderPortfolioProject).join('')}</div>`:'<div class="empty-state portfolio-empty"><h3>No past projects added</h3><p>Add an academic, personal, internship or client project to prove your skills.</p></div>'}</div></section>
+  <aside class="profile-side-stack"><section class="panel profile-side"><div class="metric-icon">${icon('shield',18)}</div><span class="eyebrow" style="display:block;margin-top:15px">VERIFIED SKILLS</span><h3>${skills.length} skills evidenced</h3><p>A skill appears in your market profile only after at least one past project lists it.</p><div class="skill-chips">${skills.map(s=>`<span class="skill-tag">${esc(s)}</span>`).join('')||'<span class="muted small">No evidenced skills yet.</span>'}</div></section>
+  <section class="panel add-project-panel"><span class="eyebrow">ADD PORTFOLIO EVIDENCE</span><h3>Add a past project</h3><p>It can be academic work, a personal build, an internship task or a client project.</p><form id="portfolio-project-form"><div class="field"><label for="portfolio-title">Project title</label><input id="portfolio-title" name="title" placeholder="e.g. Student performance predictor" required></div><div class="field"><label for="portfolio-type">Project type</label><select id="portfolio-type" name="type" class="input"><option>Academic project</option><option>Personal project</option><option>Internship project</option><option>Client project</option><option>Open-source contribution</option></select></div><div class="field"><label for="portfolio-description">What did you build?</label><textarea id="portfolio-description" name="description" rows="3" placeholder="Briefly describe your contribution…" required></textarea></div><div class="field"><label for="portfolio-skills">Skills used</label><input id="portfolio-skills" name="skills" placeholder="Python, Pandas, SQL" required><span class="hint">Separate skills with commas. They will be linked to this project.</span></div><div class="field"><label for="portfolio-link">Project link / evidence · optional</label><input id="portfolio-link" name="link" type="url" placeholder="https://github.com/you/project"></div><button class="btn btn-primary btn-block" type="submit">Add project evidence ${icon('plus',14)}</button></form></section></aside></div>`;
+}
+function createDetailFields(result){
+  const source=result?.text||'';const getPoint=point=>result?.items?.find(i=>i.point===point&&i.label==='Confirmed')?.quote||'';
+  const tech=SKILL_CATALOG.filter(skill=>source.toLowerCase().includes(skill.toLowerCase()));
+  return {projectGoal:(source.split(/[.!?\n]/)[0]||'').trim().slice(0,220),deliverables:(result?.features||[]).slice(0,8).join(', '),requiredSkills:tech.join(', '),deadline:getPoint('Deadline'),budget:getPoint('Budget'),assets:getPoint('Client provides content'),hosting:/\b(host|hosting|domain|deploy|deployment)\b/i.test(source)?(source.match(/\b(?:hosting|host|domain|deploy|deployment)[^,.\n]*/i)||['Mentioned in original request'])[0]:'',acceptance:getPoint('Definition of done')};
+}
+function calculateCompleteness(fields){const complete=REQUIRED_BRIEF_FIELDS.filter(field=>String(fields?.[field.key]||'').trim().length>0).length;return {complete,total:REQUIRED_BRIEF_FIELDS.length,percent:Math.round(complete/REQUIRED_BRIEF_FIELDS.length*100),ready:complete>=Math.ceil(REQUIRED_BRIEF_FIELDS.length*PUBLISH_COMPLETENESS_MIN/100)};}
+function renderBriefCompletenessPanel(){
+  if(!appState.detailFields&&appState.analysis)appState.detailFields=createDetailFields(appState.analysis);
+  const fields=appState.detailFields||{};const meter=calculateCompleteness(fields);
+  return `<section class="panel detail-completeness-panel"><div class="detail-completeness-head"><div><span class="eyebrow">PUBLISH REQUIREMENT · SCOPE CHECK</span><h3>Complete at least 75% of the project details.</h3><p>Fill at least 6 of these 8 fields before the project can be posted. Client quotes remain separate from details you add here.</p></div><div class="completeness-score"><b id="detail-coverage-label">${meter.complete}/${meter.total}</b><span>details filled</span><strong id="detail-coverage-percent">${meter.percent}%</strong></div></div><div class="detail-coverage-track"><i id="detail-coverage-fill" style="width:${meter.percent}%"></i></div><div class="detail-fields-grid">${REQUIRED_BRIEF_FIELDS.map(field=>`<div class="field detail-field ${field.kind==='textarea'?'wide':''}"><label for="detail-${field.key}">${esc(field.label)}</label>${field.kind==='textarea'?`<textarea id="detail-${field.key}" data-detail-field="${field.key}" rows="2" placeholder="${esc(field.hint)}">${esc(fields[field.key]||'')}</textarea>`:`<input id="detail-${field.key}" data-detail-field="${field.key}" value="${esc(fields[field.key]||'')}" placeholder="${esc(field.hint)}">`}</div>`).join('')}</div><div class="detail-completeness-foot"><span id="detail-coverage-message" class="${meter.ready?'ready':'not-ready'}">${meter.ready?'Minimum detail requirement met.':'Complete '+Math.max(0,6-meter.complete)+' more field(s) to unlock publishing.'}</span><span>Required: 6 / 8 fields</span></div></section>`;
+}
+const renderAnalysisResultsBase=renderAnalysisResults;
+renderAnalysisResults=function(result){
+  const fieldsHtml=renderBriefCompletenessPanel();
+  let html=renderAnalysisResultsBase(result);
+  const meter=calculateCompleteness(appState.detailFields);
+  html=html.replace('<div class="analysis-wrap">',`${fieldsHtml}<div class="analysis-wrap">`);
+  html=html.replace('data-action="publish-brief"',`data-action="publish-brief" ${meter.ready?'':'disabled title="Complete at least 6 of 8 project details to publish."'}`);
+  return html;
+};
+const renderDetailPageBase=renderDetailPage;
+renderDetailPage=function(){
+  let html=renderDetailPageBase();const brief=getBrief(appState.detailId);if(!brief?.detailFields)return html;
+  const fields=REQUIRED_BRIEF_FIELDS.map(field=>({label:field.label,value:brief.detailFields[field.key]})).filter(field=>String(field.value||'').trim());
+  const summary=`<section class="panel detail-completion-summary"><div class="detail-completion-summary-head"><div><span class="eyebrow">PUBLISH READINESS</span><h3>${brief.completeness||100}% detail fulfilment</h3><p>This project met the 75% minimum before it was published. These structured details sit alongside the original source evidence.</p></div><span class="pill pill-green">Publish requirement met</span></div><div class="detail-completion-summary-grid">${fields.map(field=>`<div><b>${esc(field.label)}</b><span>${esc(field.value)}</span></div>`).join('')}</div></section>`;
+  return html.replace('<div class="detail-layout">',`${summary}<div class="detail-layout">`);
+};
+
+const renderCurrentPageBase=renderCurrentPage;
+renderCurrentPage=function(){
+  if(appState.page==='market'||appState.page==='trends')return renderSkillMarketPage();
+  if(appState.page==='match')return renderSkillMatchPage();
+  return renderCurrentPageBase();
+};
+const renderAuthBase=renderAuth;
+renderAuth=function(){
+  let html=renderAuthBase();
+  html=html.replace(/<div class="auth-divider">OR EXPLORE WITHOUT SIGNING UP<\/div><div class="demo-entry-grid">[\s\S]*?<\/div>/,'<p class="auth-footnote">Create an account to choose a workspace. The single shared demo is available on the sign-in screen.</p>');
+  html=html.replace(/<div class="auth-divider">OR CONTINUE WITH A DEMO PROFILE<\/div><div class="demo-entry-grid">[\s\S]*?<\/div>/,`<div class="auth-divider">OR TRY THE SHARED DEMO</div><div class="demo-entry-grid single-demo"><button class="demo-entry" data-action="demo-login" data-role="recruiter">${avatar('Meera')}<span><b>Try the full demo</b><small>Start as recruiter · switch to freelancer inside the app</small></span>${icon('arrow',15)}</button></div>`);
+  return html;
+};
+
+/* Extend the existing navigation without changing the app shell. */
+NAVS.recruiter[NAVS.recruiter.length-1].items.push(['market','Skill market','chart']);
+NAVS.freelancer[0].items.push(['match','Skill match','trend']);
+NAVS.freelancer[NAVS.freelancer.length-1].items=[['profile','My profile','user'],['market','Skill market','chart']];
+PAGE_TITLES.market='Skill market';PAGE_TITLES.match='Skill match';
+
+/* Replace the publish action with a hard 75% fulfilment check. */
+publishBrief=function(){
+  const r=appState.analysis;if(!r){toast('Analyse a request before publishing.','error');return;}
+  const fields={...(appState.detailFields||{})};$$('[data-detail-field]').forEach(el=>fields[el.dataset.detailField]=el.value.trim());
+  const meter=calculateCompleteness(fields);
+  if(!meter.ready){toast(`Publishing is locked. Complete at least 6 of 8 details (${meter.complete}/8 completed).`,'error');return;}
+  const id=`br-${Date.now()}`;const title=(fields.projectGoal||r.title||'New project brief').split(/[.!?\n]/)[0].trim().slice(0,68)||'New project brief';
+  const tags=canonicalSkills(fields.requiredSkills||r.features.join(', '));
+  const recruiter=(data.recruiters||[]).find(r=>r.name===currentName());
+  const brief={id,owner:'recruiter',ownerName:currentName(),ownerId:recruiter?.id||null,title,summary:r.summary,createdAt:Date.now(),status:'open',sample:false,result:r,brief:appState.briefText||makeBrief(r.text,r),checklist:appState.checklist.map(c=>({...c})),questions:appState.questions.filter(Boolean),tags,requiredSkills:tags,detailFields:fields,completeness:meter.percent,budget:fields.budget||'To be discussed'};
+  data.briefs.unshift(brief);saveData();appState.detailId=id;appState.page='detail';appState.analysis=null;appState.createText='';appState.briefText='';appState.questions=[];appState.checklist=[];appState.detailFields=null;render();toast('Your 75%+ complete brief is live in the shared freelancer feed.');
+};
+
+/* Keep portfolio-backed skills in sync with proposal and market views. */
+const proposalDraftBase=proposalDraft;
+proposalDraft=function(result,profile){return proposalDraftBase(result,{...profile,skills:getVerifiedSkills(profile)});};
+const switchWorkspaceBase=switchWorkspace;
+switchWorkspace=function(){switchWorkspaceBase();if(appState.workspace==='freelancer'&&data.profile?.name)appState.user.name=data.profile.name;};
+resetDemo=function(){localStorage.removeItem(STORE_KEY);data=defaultData();data.marketSeedVersion=undefined;initialiseMarketSeed();appState={user:null,page:'overview',workspace:'recruiter',mobileNav:false,createText:'',analysis:null,briefText:'',questions:[],checklist:[],query:'',sort:'newest',detailId:null,authMode:'welcome',selectedRole:'recruiter',modal:null,profileDraft:null,detailFields:null};render();toast('Demo data reset to the 15 recruiters, 15 freelancers and 15 projects.');};
+
+/* Extra interaction handlers for the added prototype features. */
+document.addEventListener('click',event=>{
+  const target=event.target.closest('[data-action]');if(!target)return;
+  if(target.dataset.action==='remove-portfolio-project'){
+    const id=target.dataset.id;data.profile.projects=(data.profile.projects||[]).filter(p=>p.id!==id);data.profile.skills=getVerifiedSkills(data.profile);syncFreelancerRoster();saveData();render();toast('Project evidence removed. Skills were recalculated.');
+  }
+});
+document.addEventListener('input',event=>{
+  const target=event.target;if(!target.dataset.detailField)return;
+  appState.detailFields=appState.detailFields||{};appState.detailFields[target.dataset.detailField]=target.value;
+  const meter=calculateCompleteness(appState.detailFields);const label=$('#detail-coverage-label'),percent=$('#detail-coverage-percent'),fill=$('#detail-coverage-fill'),message=$('#detail-coverage-message'),button=$('[data-action="publish-brief"]');
+  if(label)label.textContent=`${meter.complete}/${meter.total}`;if(percent)percent.textContent=`${meter.percent}%`;if(fill)fill.style.width=`${meter.percent}%`;
+  if(message){message.textContent=meter.ready?'Minimum detail requirement met.':`Complete ${Math.max(0,6-meter.complete)} more field(s) to unlock publishing.`;message.classList.toggle('ready',meter.ready);message.classList.toggle('not-ready',!meter.ready);}
+  if(button){button.disabled=!meter.ready;button.title=meter.ready?'':'Complete at least 6 of 8 project details to publish.';}
+});
+document.addEventListener('submit',event=>{
+  const form=event.target;
+  if(form.id==='portfolio-project-form'){
+    event.preventDefault();const fd=new FormData(form);const title=String(fd.get('title')||'').trim();const description=String(fd.get('description')||'').trim();const skills=canonicalSkills(fd.get('skills'));
+    if(!title||!description||!skills.length){toast('Add a title, description and at least one skill.','error');return;}
+    data.profile.projects=data.profile.projects||[];data.profile.projects.unshift({id:`portfolio-${Date.now()}`,title,type:String(fd.get('type')||'Personal project'),description,skills,link:String(fd.get('link')||'').trim(),createdAt:Date.now()});data.profile.skills=getVerifiedSkills(data.profile);syncFreelancerRoster();saveData();render();toast(`${skills.length} skill(s) added with project evidence.`);return;
+  }
+  if(form.id==='profile-form'){
+    setTimeout(()=>{data.profile.projects=data.profile.projects||[];data.profile.skills=getVerifiedSkills(data.profile);syncFreelancerRoster();saveData();},0);
+  }
+});
+
+/* Apply seeded data changes immediately after startup. */
+if(appState.page==='overview'&&!appState.user)appState.detailFields=null;
 
 /* Start on the public landing page, before sign-in. */
 render();
