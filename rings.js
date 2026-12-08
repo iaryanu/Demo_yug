@@ -130,25 +130,39 @@
 
   function buildGroups() {
     groups.length = 0;
-    const count = clamp(Math.round((width * height) / 105000), 6, 12);
+
+    // Place ambient ring clusters in a loose, evenly spaced grid instead of
+    // scattering large clusters randomly (which can pile up in one area).
+    const mobile = width < 700;
+    const cols = mobile ? 2 : 3;
+    const rows = mobile ? 3 : 2;
+    const count = mobile ? 4 : 6;
+    const cellW = width / cols;
+    const cellH = height / rows;
+
     for (let i = 0; i < count; i++) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      // Keep each cluster comfortably inside its own cell with modest drift.
+      const fx = clamp((col + 0.5 + random(-0.19, 0.19)) / cols, 0.12, 0.88);
+      const fy = clamp((row + 0.5 + random(-0.17, 0.17)) / rows, 0.12, 0.88);
       groups.push({
-        fx: random(0.04, 0.96),
-        fy: random(0.05, 0.95),
-        rings: Math.floor(random(3, 6)),
-        baseR: random(26, 78),
-        gap: random(15, 30),
-        amp: random(18, 64),
-        speed: random(0.05, 0.14),
-        breathe: random(0.35, 0.8),
+        fx,
+        fy,
+        rings: Math.floor(random(2, 4)),
+        baseR: random(20, 34),
+        gap: random(12, 18),
+        amp: Math.min(random(9, 25), Math.min(cellW, cellH) * 0.055),
+        speed: random(0.025, 0.075),
+        breathe: random(0.22, 0.48),
         phase: random(0, TAU),
-        depth: random(0.025, 0.1),
+        depth: random(0.008, 0.026),
         pair: i % PAIRS.length,
-        dashed: Math.random() < 0.4,
-        dial: Math.random() < 0.35,
-        moonSpeed: random(0.35, 0.9) * (Math.random() < 0.5 ? -1 : 1),
-        dashSpeed: random(6, 16) * (Math.random() < 0.5 ? -1 : 1),
-        alpha: random(0.2, 0.34)
+        dashed: Math.random() < 0.32,
+        dial: Math.random() < 0.2,
+        moonSpeed: random(0.2, 0.48) * (Math.random() < 0.5 ? -1 : 1),
+        dashSpeed: random(3, 8) * (Math.random() < 0.5 ? -1 : 1),
+        alpha: random(0.10, 0.19)
       });
     }
   }
@@ -435,20 +449,20 @@
 
       const outer = grp.baseR + grp.rings * grp.gap;
       const dist = Math.hypot(px - cx, py - cy);
-      const near = pointer.seen ? clamp(1 - dist / (outer + 220), 0, 1) : 0;
+      const near = pointer.seen ? clamp(1 - dist / (outer + 150), 0, 1) : 0;
 
       // Clusters lean toward the cursor when it comes close.
       if (!reduceMotion.matches) {
-        cx += (px - cx) * near * 0.09;
-        cy += (py - cy) * near * 0.09;
+        cx += (px - cx) * near * 0.035;
+        cy += (py - cy) * near * 0.035;
       }
 
       for (let i = 0; i < grp.rings; i++) {
         const pulse = Math.sin(t * grp.breathe * motion + grp.phase + i * 0.7) * 4;
         const r = grp.baseR + i * grp.gap + pulse + near * (6 + i * 2);
         const fade = 1 - (i / (grp.rings + 1)) * 0.55;
-        const alpha = (grp.alpha + near * 0.38) * fade;
-        const lineWidth = 1 + near * 1.3;
+        const alpha = (grp.alpha + near * 0.16) * fade;
+        const lineWidth = 0.85 + near * 0.45;
 
         if (grp.dial && i === grp.rings - 1) {
           // Outer ring of a dial cluster: rotating tick marks.
@@ -635,8 +649,9 @@
     // Rings, outermost first.
     const spin = 1 + charge * 3;
     // 5: wide wobbly halo
-    strokeWobble(pos[5].x, pos[5].y, radii[5], (3 + pointer.speed * 9) * wobbleOn, 5, t * 1.4,
-      followers[5].width, followers[5].pair, followers[5].alpha, c);
+    // Keep the outer halo almost perfectly circular; only the inner ring gets an organic wobble.
+    strokeRing(pos[5].x, pos[5].y, radii[5], followers[5].width,
+      followers[5].pair, followers[5].alpha, c);
     // 4: dotted ring
     strokeRing(pos[4].x, pos[4].y, radii[4], 2.4, followers[4].pair, followers[4].alpha + 0.1, c, [0.1, 8.5], -t * 10 * spin, 'round');
     // 3: spinning HUD arcs
@@ -655,7 +670,8 @@
       strokeTicks(pos[2].x, pos[2].y, radii[2] + 5, 48, 6, f.pair, f.alpha * 0.85, t * 6 * spin, c);
     }
     // 1: jelly ring
-    strokeWobble(pos[1].x, pos[1].y, radii[1], (1.4 + pointer.speed * 5) * wobbleOn, 3, t * 3,
+    // A subtle, imperfect inner orbit: organic, but never so distorted that it looks broken.
+    strokeWobble(pos[1].x, pos[1].y, radii[1], (2.1 + pointer.speed * 2.2) * wobbleOn, 3, t * 2.1,
       followers[1].width, followers[1].pair, followers[1].alpha, c);
     // 0: core ring
     strokeRing(pos[0].x, pos[0].y, radii[0], followers[0].width + charge * 1.2, followers[0].pair, followers[0].alpha, c);
