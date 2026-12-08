@@ -796,7 +796,7 @@ input[type="checkbox"],input[type="radio"],input[type="range"],progress,.check-r
 .team-member:hover,.team-member:focus-within,.team-member[open]{z-index:5;border-color:rgba(232,201,155,.58);transform:translateY(-3px);box-shadow:0 18px 38px rgba(0,0,0,.28)}
 .team-member>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:11px;min-height:94px;padding:14px;outline:none}
 .team-member>summary::-webkit-details-marker{display:none}
-.team-avatar{width:42px;height:42px;flex:none;display:grid;place-items:center;border-radius:13px;background:linear-gradient(140deg,#a95f76,#54243b);border:1px solid rgba(255,231,214,.28);color:#fff6eb;font:600 14px var(--serif);box-shadow:0 5px 16px rgba(0,0,0,.2)}
+.team-avatar{width:46px;height:46px;flex:none;display:grid;place-items:center;border-radius:15px;background:linear-gradient(145deg,rgba(211,139,166,.34),rgba(93,38,66,.78));border:1px solid rgba(255,231,214,.38);color:#fff6eb;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 7px 18px rgba(0,0,0,.24);position:relative;overflow:hidden}.team-avatar:before{content:"";position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.14),transparent 52%);pointer-events:none}.team-avatar svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 2px rgba(0,0,0,.25))}.team-avatar-krishna{background:linear-gradient(145deg,#b66b83,#51253f)}.team-avatar-aryan{background:linear-gradient(145deg,#9b789e,#4b315d)}.team-avatar-anushka{background:linear-gradient(145deg,#c17b91,#63344f)}.team-avatar-manish{background:linear-gradient(145deg,#a67b8b,#49364d)}
 .team-summary-copy{min-width:0;display:block;flex:1}
 .team-summary-copy b{display:block;color:#fff7ef;font-size:12px;line-height:1.35}
 .team-summary-copy>span{display:block;color:#e1c6bd;font-size:9px;line-height:1.45;margin-top:4px}
@@ -817,3 +817,9 @@ input[type="checkbox"],input[type="radio"],input[type="range"],progress,.check-r
 .team-profile{display:none}
 .team-member[open] .team-profile{display:block}
 @media(hover:hover) and (pointer:fine){.team-member:not([open]):hover .team-profile,.team-member:not([open]):focus-within .team-profile{display:block}}
+
+/* Expanded team profile details */
+.team-detail-group{margin:12px 0;padding-top:9px;border-top:1px solid rgba(232,201,155,.12)}
+.team-detail-group h4{margin:0 0 6px;color:#f0d8c7;font-size:9px;letter-spacing:.12em;text-transform:uppercase}
+.team-detail-group p{margin:5px 0;color:#e2d2cc;font-size:10px;line-height:1.75;overflow-wrap:anywhere}
+.team-detail-group strong{color:#fff0df;font-weight:650}
